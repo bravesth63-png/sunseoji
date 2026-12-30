@@ -1,0 +1,12 @@
+// 순서지 웹앱 service worker. build_web.py가 FILES(이름, 크기, SHA-256)를 채움. 파일이 하나라도 바뀌면 이 글이 달라져 새 판으로 인식됨
+const VER='20261230_r1.0', FILES=[["app.9ed2fd9ce1b3.bin",37836,"9ed2fd9ce1b35fa49593be1f42612b430cb67a05ecebf2b69f4077ee0732c0ca"],["base.17e14eca2f94.bin",3712170,"17e14eca2f941cb77cb6402410d93e6ee311d19c8c91e795d31b99355eff595b"],["hymn.f38d50ec5099.bin",8374200,"f38d50ec50996d047b81f45c0ef4939652c892ec3f843bd5a2aa82f54fc95b47"],["index.html",67182,"aa398d7d1e0993b4ca068982a48c35517c39b6a40e5ac60f0b8183a0f815da04"],["icon-192.png",23331,"e86869934ff9be627fba706ba320071d26dd618c07ede83c54b3a696f66c68f7"],["icon-512.png",69630,"1eabbbf83e51df2c5b460b5ef6262b7013290e08fde77819528e5328e4c51f72"],["icon-mask-512.png",51574,"766d6659190d7d6eb41a719fbd7b3950fb874cf5c5b5db7decd6601491560ce5"],["manifest.webmanifest",510,"c4703f33c84a770b84983bbe38f374dd165cdf0887f048d22f21da3fe07aeb78"]], PRE='sunseoji-', NAME=PRE+'20261230_r1.0-82687a7e';
+const hash=async b=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',b))].map(x=>x.toString(16).padStart(2,'0')).join('');
+// 모두 받아 내용까지 맞아야 설치됨. 하나라도 틀리면 이전 판을 그대로 쓰고 다음에 다시 시도
+// 아이콘(png)은 저장소나 폴더가 출처 정보를 덧붙일 수 있어 내용은 따지지 않음
+async function take(c,[name,,sum]){ const loose=name.endsWith('.png'); const url=new URL(name,registration.scope).href; const old=await caches.match(url); if(old&&await hash(await old.clone().arrayBuffer())===sum)return c.put(url,old);
+  for(const mode of ['default','reload']){ const r=await fetch(url,{cache:mode}); if(!r.ok)continue; const b=await r.arrayBuffer(); if(loose||await hash(b)===sum)return c.put(url,new Response(b,{headers:{'Content-Type':r.headers.get('Content-Type')||'application/octet-stream'}})); } throw Error('받지 못함: '+name); }
+self.addEventListener('install',e=>e.waitUntil((async()=>{ const c=await caches.open(NAME); for(const f of FILES)await take(c,f); })()));
+self.addEventListener('activate',e=>e.waitUntil((async()=>{ for(const k of await caches.keys())if(k.startsWith(PRE)&&k!==NAME)await caches.delete(k); })()));
+self.addEventListener('message',e=>{ if(e.data==='skip')self.skipWaiting(); });
+self.addEventListener('fetch',e=>{ const q=e.request,u=new URL(q.url); if(q.method!=='GET'||!u.href.startsWith(registration.scope))return; const key=q.mode==='navigate'?new URL('index.html',registration.scope).href:u.origin+u.pathname;
+  e.respondWith(caches.open(NAME).then(c=>c.match(key)).then(r=>r||fetch(q))); });
